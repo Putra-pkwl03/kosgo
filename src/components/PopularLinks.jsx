@@ -76,7 +76,7 @@ export default function PopularLinks() {
                     href="#"
                     className="text-xs md:text-sm font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 hover:underline"
                   >
-                    <span>Lihat semua kost di Papi Kost</span>
+                    <span>Lihat semua kost di KosGO</span>
                     <ChevronRight className="w-4 h-4" />
                   </a>
                 </div>

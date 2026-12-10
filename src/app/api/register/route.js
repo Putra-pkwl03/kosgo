@@ -1,66 +1,183 @@
-import { NextResponse } from 'next/server';
-import { db } from '@/lib/db'; // Sesuaikan lokasi impor Prisma Client Anda
-import bcrypt from 'bcryptjs';
+import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import prisma from "@/lib/prisma";
 
-export async function POST(req) {
+const VALID_PROPERTY_TYPES = ["PUTRA", "PUTRI", "CAMPUR", "APARTEMEN"];
+
+export async function POST(request) {
   try {
-    const body = await req.json();
-    const { name, email, password, role } = body;
+    const body = await request.json();
+    const {
+      name,
+      email,
+      whatsapp,
+      phone,
+      password,
+      role,
+      propertyDraft,
+      verificationDocs,
+    } = body;
 
-    // 1. Validasi Input Wajib
-    if (!name || !email || !password) {
+    const rawPhone = (whatsapp || phone || "").trim();
+
+    if (!name?.trim() || !email?.trim() || !rawPhone || !password) {
       return NextResponse.json(
-        { error: 'Nama, email, dan kata sandi wajib diisi.' },
-        { status: 400 }
+        { error: "Nama, email, nomor WhatsApp, dan kata sandi wajib diisi." },
+        { status: 400 },
       );
     }
 
-    // 2. Cek Apakah Email Sudah Terdaftar
-    const existingUser = await db.user.findUnique({
-      where: { email },
+    if (password.length < 6) {
+      return NextResponse.json(
+        { error: "Kata sandi minimal 6 karakter." },
+        { status: 400 },
+      );
+    }
+
+    // Normalisasi role dari frontend ('PEMILIK'/'ADMIN_KOS' vs 'PENCARI'/'PENGGUNA_UMUM')
+    const isAdminKos = role === "ADMIN_KOS" || role === "PEMILIK";
+    const normalizedRole = isAdminKos ? "ADMIN_KOS" : "PENGGUNA_UMUM";
+
+    // Validasi khusus jika mendaftar sebagai Admin Kos
+    if (isAdminKos) {
+      if (!propertyDraft?.kosName?.trim() || !propertyDraft?.address?.trim()) {
+        return NextResponse.json(
+          {
+            error:
+              "Nama kos dan alamat lengkap wajib diisi untuk pendaftaran Admin Kos.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const hasKtp = Boolean(verificationDocs?.ktpPhotoUrl?.trim());
+      const hasFrontPhoto = Boolean(
+        verificationDocs?.frontBuildingPhotoUrl?.trim(),
+      );
+      if (!hasKtp && !hasFrontPhoto) {
+        return NextResponse.json(
+          {
+            error:
+              "Wajib menyertakan minimal Foto KTP atau Foto Tampak Depan Bangunan Kos.",
+          },
+          { status: 400 },
+        );
+      }
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Cek apakah email atau nomor telepon sudah terdaftar di tabel User
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        OR: [{ email: normalizedEmail }, { phone: rawPhone }],
+      },
     });
 
     if (existingUser) {
       return NextResponse.json(
-        { error: 'Email sudah terdaftar. Gunakan email lain.' },
-        { status: 400 }
+        { error: "Email atau nomor WhatsApp sudah terdaftar." },
+        { status: 409 },
       );
     }
 
-    // 3. Hash Password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // 4. Simpan User Baru ke Database
-    const newUser = await db.user.create({
+    // Jika Admin Kos: simpan ke User + OwnerProfile + Property awal sekaligus
+    if (isAdminKos) {
+      const safeType = VALID_PROPERTY_TYPES.includes(propertyDraft.kosType)
+        ? propertyDraft.kosType
+        : "CAMPUR";
+
+      const createdAdmin = await prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            name: name.trim(),
+            email: normalizedEmail,
+            phone: rawPhone,
+            password: hashedPassword,
+            role: normalizedRole,
+            ownerProfile: {
+              create: {
+                businessName: propertyDraft.kosName.trim(),
+                identityNumber:
+                  verificationDocs?.identityNumber?.trim() || null,
+                ktpPhotoUrl: verificationDocs?.ktpPhotoUrl?.trim() || null,
+                frontBuildingPhotoUrl:
+                  verificationDocs?.frontBuildingPhotoUrl?.trim() || null,
+                verificationStatus: "PENDING",
+              },
+            },
+          },
+        });
+
+        await tx.property.create({
+          data: {
+            title: propertyDraft.kosName.trim(),
+            description:
+              propertyDraft.description?.trim() ||
+              `Properti kos ${propertyDraft.kosName.trim()} (${safeType})`,
+            address: propertyDraft.address.trim(),
+            city: propertyDraft.city?.trim() || "Sleman",
+            mapsLink: propertyDraft.mapsLink?.trim() || null,
+            type: safeType,
+            price: Number(propertyDraft.price) || 0,
+            availableRooms: Number(propertyDraft.availableRooms) || 0,
+            verificationStatus: "PENDING",
+            isVerified: false,
+            ownerId: user.id,
+          },
+        });
+
+        return user;
+      });
+
+      return NextResponse.json(
+        {
+          message:
+            "Pendaftaran Admin Kos berhasil dan sedang menunggu verifikasi.",
+          user: {
+            id: createdAdmin.id,
+            name: createdAdmin.name,
+            email: createdAdmin.email,
+            role: createdAdmin.role,
+          },
+        },
+        { status: 201 },
+      );
+    }
+
+    // Jika Pengguna Umum: simpan ke tabel User + SeekerProfile
+    const createdUser = await prisma.user.create({
       data: {
-        name,
-        email,
+        name: name.trim(),
+        email: normalizedEmail,
+        phone: rawPhone,
         password: hashedPassword,
-        role: role || 'PEMILIK', // Nilai default jika role dikirim dari form
+        role: normalizedRole,
+        seekerProfile: {
+          create: {},
+        },
       },
     });
 
-    // 5. Kembalikan Response JSON Berhasil
     return NextResponse.json(
       {
-        message: 'Pendaftaran akun berhasil!',
+        message: "Pendaftaran akun pengguna berhasil.",
         user: {
-          id: newUser.id,
-          name: newUser.name,
-          email: newUser.email,
-          role: newUser.role,
+          id: createdUser.id,
+          name: createdUser.name,
+          email: createdUser.email,
+          role: createdUser.role,
         },
       },
-      { status: 201 }
+      { status: 201 },
     );
   } catch (error) {
-    // Cetak error detail ke terminal Next.js / VS Code
-    console.error('SERVER_REGISTER_ERROR:', error);
-
-    // Kembalikan JSON error agar frontend tidak menerima HTML
+    console.error("Error pendaftaran user:", error);
     return NextResponse.json(
-      { error: error.message || 'Terjadi kesalahan internal pada server.' },
-      { status: 500 }
+      { error: "Terjadi kesalahan pada server saat memproses pendaftaran." },
+      { status: 500 },
     );
   }
 }

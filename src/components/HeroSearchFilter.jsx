@@ -31,7 +31,6 @@ const PROPERTY_OPTIONS = [
   { value: 'putra', label: 'Kos Putra' },
   { value: 'putri', label: 'Kos Putri' },
   { value: 'campur', label: 'Kos Campur' },
-  { value: 'apartemen', label: 'Apartemen' },
 ];
 
 export default function HeroSearchFilter() {
@@ -65,15 +64,23 @@ export default function HeroSearchFilter() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleSearch = (e) => {
+const handleSearch = (e) => {
     e.preventDefault();
 
     const params = new URLSearchParams();
-    if (location) params.set('q', location);
+    if (location.trim()) params.set('q', location.trim());
     if (entryDate) params.set('date', entryDate);
     if (propertyType) params.set('type', propertyType);
 
-    router.push(`/dashboard/pencari?${params.toString()}`);
+    // Tetap di landing page dengan membawa parameter filter
+    const queryString = params.toString();
+    router.push(queryString ? `/?${queryString}` : '/', { scroll: false });
+
+    // Scroll halus ke section daftar hasil pencarian
+    const resultSection = document.getElementById('hasil-pencarian-kos');
+    if (resultSection) {
+      resultSection.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   // Format tampilan tanggal yang ramah pengguna (contoh: 15 Nov 2026)

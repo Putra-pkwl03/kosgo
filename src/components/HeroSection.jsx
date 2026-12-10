@@ -15,7 +15,6 @@ export default function HeroSection() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(true);
 
-  // Preload gambar secara manual saat komponen pertama kali dimuat di browser
   useEffect(() => {
     bannerImages.forEach((src) => {
       const img = new window.Image();
@@ -49,28 +48,30 @@ export default function HeroSection() {
   }, [isTransitioning, currentImageIndex]);
 
   return (
-    <section className="relative h-[85vh] min-h-[600px] flex items-center justify-center overflow-hidden rounded-b-[2.5rem] md:rounded-b-[4rem] bg-gray-900 shadow-lg">
-      <div
-        onTransitionEnd={handleTransitionEnd}
-        className={`absolute inset-0 flex ${
-          isTransitioning ? 'transition-transform duration-1000 ease-in-out' : ''
-        }`}
-        style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
-      >
-        {extendedImages.map((src, index) => (
-          <div key={`${src}-${index}`} className="relative min-w-full h-full flex-shrink-0 bg-gray-900">
-            {/* Menggunakan tag img standar agar gambar langsung tampil instan tanpa proses optimasi tambahan Next.js */}
-            <img
-              src={src}
-              alt={`Kos Background ${index + 1}`}
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-black/50" />
-          </div>
-        ))}
+    <section className="relative h-[85vh] min-h-[600px] flex items-center justify-center bg-gray-900 shadow-lg rounded-b-[2.5rem] md:rounded-b-[4rem]">
+      {/* Wrapper khusus gambar banner agar gambar tetap terpotong rapi, sementara popup kalender bisa keluar ke bawah */}
+      <div className="absolute inset-0 overflow-hidden rounded-b-[2.5rem] md:rounded-b-[4rem] pointer-events-none">
+        <div
+          onTransitionEnd={handleTransitionEnd}
+          className={`absolute inset-0 flex ${
+            isTransitioning ? 'transition-transform duration-1000 ease-in-out' : ''
+          }`}
+          style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
+        >
+          {extendedImages.map((src, index) => (
+            <div key={`${src}-${index}`} className="relative min-w-full h-full flex-shrink-0 bg-gray-900">
+              <img
+                src={src}
+                alt={`Kos Background ${index + 1}`}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-black/50" />
+            </div>
+          ))}
+        </div>
       </div>
 
-      <div className="relative z-10 w-full max-w-5xl px-6 text-center text-white space-y-6 mt-16">
+      <div className="relative z-20 w-full max-w-5xl px-6 text-center text-white space-y-6 mt-16">
         <div className="space-y-2">
           <h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight drop-shadow-lg">
             Temukan Kost Impianmu
@@ -86,6 +87,7 @@ export default function HeroSection() {
           {bannerImages.map((_, idx) => (
             <button
               key={idx}
+              type="button"
               onClick={() => {
                 setIsTransitioning(true);
                 setCurrentImageIndex(idx);

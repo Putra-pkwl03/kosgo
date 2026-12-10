@@ -1,51 +1,86 @@
 import NextAuth from 'next-auth';
-import CredentialsProvider from 'next-auth/providers/credentials';
-import { db } from '@/lib/db';
+import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
+import prisma from '@/lib/prisma';
 
-export const authOptions = {
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  session: { strategy: 'jwt' },
   providers: [
-    CredentialsProvider({
-      name: 'Credentials',
+    Credentials({
       credentials: {
-        email: { label: 'Email', type: 'email' },
+        email: { label: 'Email', type: 'text' },
+        identifier: { label: 'Identifier', type: 'text' },
         password: { label: 'Password', type: 'password' },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
+        const rawIdentifier = (credentials?.identifier || credentials?.email || '')
+          .toString()
+          .trim();
+        const password = credentials?.password?.toString() || '';
 
-        const user = await db.user.findUnique({
-          where: { email: credentials.email },
+        if (!rawIdentifier || !password) return null;
+
+        const normalizedEmail = rawIdentifier.toLowerCase();
+
+        const foundUser = await prisma.user.findFirst({
+          where: {
+            OR: [
+              { email: normalizedEmail },
+              { phone: rawIdentifier },
+            ],
+          },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            password: true,
+            role: true,
+            isBlocked: true,
+          },
         });
-        if (!user) return null;
 
-        const isPasswordValid = await bcrypt.compare(
-          credentials.password,
-          user.password
-        );
+        if (!foundUser || !foundUser.password || foundUser.isBlocked) {
+          return null;
+        }
+
+        const isPasswordValid = await bcrypt.compare(password, foundUser.password);
         if (!isPasswordValid) return null;
 
         return {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
+          id: foundUser.id,
+          name: foundUser.name,
+          email: foundUser.email,
+          phone: foundUser.phone,
+          role: foundUser.role,
         };
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
       if (user) {
-        token.role = user.role;
         token.id = user.id;
+        token.role = user.role;
+        token.name = user.name;
+        token.email = user.email;
+        token.phone = user.phone;
       }
+
+      if (trigger === 'update' && session?.user) {
+        if (session.user.name) token.name = session.user.name;
+        if (session.user.phone) token.phone = session.user.phone;
+      }
+
       return token;
     },
     async session({ session, token }) {
-      if (session?.user) {
-        session.user.role = token.role;
+      if (token && session.user) {
         session.user.id = token.id;
+        session.user.role = token.role;
+        session.user.name = token.name;
+        session.user.email = token.email;
+        session.user.phone = token.phone;
       }
       return session;
     },
@@ -53,8 +88,4 @@ export const authOptions = {
   pages: {
     signIn: '/login',
   },
-  session: { strategy: 'jwt' },
-  secret: process.env.NEXTAUTH_SECRET || 'secret-dev-key',
-};
-
-export const { handlers, auth } = NextAuth(authOptions);
+});

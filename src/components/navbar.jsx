@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import Image from 'next/image'; // 1. Impor komponen Image dari next/image
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { Menu, User, HelpCircle, LogIn, UserPlus, Building2 } from 'lucide-react';
 
@@ -12,30 +12,25 @@ export default function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const dropdownRef = useRef(null);
 
-  // Daftar path/halaman di mana Navbar TIDAK boleh muncul
   const hiddenRoutes = [
     '/pemilik-daftar',
     '/pemilik-daftar/login',
-    '/pemilik-daftar/lupa-password',
+    '/daftarPemilik',
     '/login',
     '/register',
+    '/lupaPassword',
+    '/lupa-password',
   ];
 
-  // Efek ganti background saat scroll
   useEffect(() => {
     const handleScroll = () => {
-      if (window.scrollY > 50) {
-        setIsScrolled(true);
-      } else {
-        setIsScrolled(false);
-      }
+      setIsScrolled(window.scrollY > 50);
     };
 
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Menutup dropdown saat mengklik di luar area menu
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
@@ -47,8 +42,7 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Sembunyikan Navbar jika pengguna berada di halaman terlarang
-  if (hiddenRoutes.includes(pathname)) {
+  if (hiddenRoutes.includes(pathname) || pathname?.startsWith('/dashboard')) {
     return null;
   }
 
@@ -61,10 +55,8 @@ export default function Navbar() {
       }`}
     >
       <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
-        {/* Logo KosGo Menggunakan Gambar */}
-{/* Logo KosGo Menggunakan Gambar */}
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="relative w-11 h-11 flex items-center justify-center"> {/* Ubah w-9 h-9 menjadi w-11 h-11 atau w-12 h-12 */}
+          <div className="relative w-11 h-11 flex items-center justify-center">
             <Image
               src="/images/logo.png"
               alt="Logo KosGo"
@@ -78,11 +70,10 @@ export default function Navbar() {
           </span>
         </Link>
 
-        {/* Tombol Profil & Dropdown Menu */}
         <div className="relative" ref={dropdownRef}>
-          {/* Tombol Kapsul */}
           <button
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
+            type="button"
+            onClick={() => setIsMenuOpen((prev) => !prev)}
             className="flex items-center gap-3 bg-white text-slate-700 pl-3.5 pr-1.5 py-1.5 rounded-full border border-slate-200 shadow-md hover:shadow-lg transition-all cursor-pointer focus:outline-none"
             aria-label="Menu pengguna"
           >
@@ -92,11 +83,9 @@ export default function Navbar() {
             </div>
           </button>
 
-          {/* Menu Pop-up / Dropdown */}
           {isMenuOpen && (
             <div className="absolute right-0 mt-3 w-64 bg-white rounded-2xl shadow-2xl border border-slate-100 p-2 text-slate-800 z-50 transition-all animate-in fade-in slide-in-from-top-2 duration-200">
               <div className="flex flex-col gap-1">
-                {/* 1. Daftar */}
                 <Link
                   href="/register"
                   onClick={() => setIsMenuOpen(false)}
@@ -106,7 +95,6 @@ export default function Navbar() {
                   <span>Daftar</span>
                 </Link>
 
-                {/* 2. Masuk */}
                 <Link
                   href="/login"
                   onClick={() => setIsMenuOpen(false)}
@@ -116,9 +104,8 @@ export default function Navbar() {
                   <span>Masuk</span>
                 </Link>
 
-                {/* 3. Join Sebagai Pemilik Kost */}
                 <Link
-                  href="/pemilik-daftar"
+                  href="/login?mode=owner"
                   onClick={() => setIsMenuOpen(false)}
                   className="px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-100 rounded-xl transition-colors flex items-center gap-2"
                 >
@@ -126,10 +113,8 @@ export default function Navbar() {
                   <span>Join Sebagai Pemilik Kost</span>
                 </Link>
 
-                {/* Divider Line */}
                 <div className="my-1 border-t border-slate-100" />
 
-                {/* 4. Bantuan */}
                 <Link
                   href="/bantuan"
                   onClick={() => setIsMenuOpen(false)}

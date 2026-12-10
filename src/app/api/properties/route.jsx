@@ -1,20 +1,69 @@
 import { NextResponse } from 'next/server';
-import { Prisma } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { calculateDistance, getCoordinates } from '@/lib/geocoding';
 import { validatePropertyInput } from '@/lib/property-input';
 
+const OWNER_ROLES = ['ADMIN_KOS', 'PEMILIK'];
+
+function buildPropertyDescription(property) {
+  const extraInfo = [
+    property.contactName ? `Pengelola: ${property.contactName}` : '',
+    property.contactPhone ? `Kontak: ${property.contactPhone}` : '',
+    Array.isArray(property.facilities) && property.facilities.length
+      ? `Fasilitas Umum: ${property.facilities.join(', ')}`
+      : '',
+  ].filter(Boolean);
+
+  return [property.description?.trim(), ...extraInfo].filter(Boolean).join('\n\n') || null;
+}
+
+function formatRoomsForPrisma(rooms) {
+  return rooms.map((room) => {
+    const price = Math.max(0, Math.round(Number(room.price) || 0));
+    const availableRooms = Math.max(0, parseInt(room.availableCount, 10) || 0);
+    const details = [
+      room.capacity ? `Kapasitas: ${room.capacity} orang` : '',
+      Array.isArray(room.facilities) && room.facilities.length
+        ? `Fasilitas: ${room.facilities.join(', ')}`
+        : '',
+    ].filter(Boolean);
+
+    return {
+      name: String(room.roomNumber || 'Tipe Kamar').trim(),
+      description: details.length ? details.join(' | ') : null,
+      price,
+      availableRooms,
+    };
+  });
+}
+
+function parseRadius(rawRadius) {
+  const parsed = Number.parseFloat(rawRadius || '10');
+  if (!Number.isFinite(parsed) || parsed <= 0) return 10;
+  return Math.min(parsed, 100);
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const searchLocation = searchParams.get('location');
-    const maxRadius = parseFloat(searchParams.get('radius') || '10');
+    const searchLocation = searchParams.get('location')?.trim();
+    const maxRadius = parseRadius(searchParams.get('radius'));
+    const availableOnly = searchParams.get('availableOnly') === 'true';
+
+    const where = {
+      verificationStatus: 'APPROVED',
+      ...(availableOnly ? { availableRooms: { gt: 0 } } : {}),
+    };
 
     let properties = await db.property.findMany({
-      where: { verificationStatus: 'APPROVED' },
-      include: { rooms: true },
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        rooms: true,
+        images: { orderBy: { sortOrder: 'asc' } },
+      },
     });
 
     if (searchLocation) {
@@ -22,15 +71,17 @@ export async function GET(request) {
       if (targetCoords) {
         properties = properties
           .map((prop) => {
+            if (prop.latitude == null || prop.longitude == null) return null;
             const distance = calculateDistance(
               targetCoords.lat,
               targetCoords.lon,
               prop.latitude,
               prop.longitude
             );
-            return { ...prop, distance: parseFloat(distance.toFixed(2)) };
+            if (distance == null || !Number.isFinite(distance)) return null;
+            return { ...prop, distance: Number.parseFloat(distance.toFixed(2)) };
           })
-          .filter((prop) => prop.distance <= maxRadius)
+          .filter((prop) => prop && prop.distance <= maxRadius)
           .sort((a, b) => a.distance - b.distance);
       }
     }
@@ -47,11 +98,17 @@ export async function GET(request) {
 
 export async function POST(request) {
   const session = await auth();
+  console.log('CEK SESSION POST:', {
+    userId: session?.user?.id,
+    email: session?.user?.email,
+    role: session?.user?.role,
+  });
+
   if (!session?.user?.id) {
     return NextResponse.json({ error: 'Silakan masuk terlebih dahulu.' }, { status: 401 });
   }
-  if (session.user.role !== 'PEMILIK') {
-    return NextResponse.json({ error: 'Akses hanya untuk pemilik kos.' }, { status: 403 });
+  if (!OWNER_ROLES.includes(session.user.role)) {
+    return NextResponse.json({ error: 'Akses hanya untuk admin atau pemilik kos.' }, { status: 403 });
   }
 
   let input;
@@ -81,42 +138,42 @@ export async function POST(request) {
     );
   }
 
+  const formattedRooms = formatRoomsForPrisma(property.rooms || []);
+  const totalAvailableRooms = formattedRooms.reduce((sum, r) => sum + r.availableRooms, 0);
+  const minPrice = formattedRooms.length
+    ? Math.min(...formattedRooms.map((r) => r.price))
+    : 0;
+
   try {
     const created = await db.property.create({
       data: {
+        ownerId: session.user.id,
         title: property.title,
         type: property.type,
         address: property.address,
         city: property.city,
-        description: property.description,
-        facilities: property.facilities.join(', '),
-        contactName: property.contactName,
-        contactPhone: property.contactPhone,
+        description: buildPropertyDescription(property),
+        price: Number.isFinite(minPrice) ? minPrice : 0,
+        availableRooms: totalAvailableRooms,
         latitude: coordinates.lat,
         longitude: coordinates.lon,
-        ownerId: session.user.id,
+        verificationStatus: 'APPROVED',
+        isVerified: true,
         images: {
-          create: property.images.map((image, index) => ({
+          create: (property.images || []).map((image, index) => ({
             url: image.url,
-            cloudinaryPublicId: image.publicId,
             sortOrder: index,
           })),
         },
         rooms: {
-          create: property.rooms.map((room) => ({
-            roomNumber: room.roomNumber,
-            price: new Prisma.Decimal(room.price),
-            capacity: room.capacity,
-            availableCount: room.availableCount,
-            facilities: room.facilities,
-            status: room.availableCount > 0 ? 'AVAILABLE' : 'MAINTENANCE',
-          })),
+          create: formattedRooms,
         },
       },
-      select: { id: true },
+      select: { id: true, title: true, verificationStatus: true, isVerified: true },
     });
 
     revalidatePath('/dashboard/pemilik');
+    revalidatePath('/dashboard/pengguna');
     return NextResponse.json({ success: true, data: created }, { status: 201 });
   } catch (error) {
     console.error('Gagal menambahkan properti kos:', error);

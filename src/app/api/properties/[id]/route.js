@@ -6,15 +6,47 @@ import { db } from '@/lib/db';
 import { getCoordinates } from '@/lib/geocoding';
 import { validatePropertyInput } from '@/lib/property-input';
 
+const ALLOWED_ROLES = ['PEMILIK', 'ADMIN_KOS'];
+
 async function getOwnerSession() {
   const session = await auth();
   if (!session?.user?.id) {
     return { error: NextResponse.json({ error: 'Silakan masuk terlebih dahulu.' }, { status: 401 }) };
   }
-  if (session.user.role !== 'PEMILIK') {
+  if (!ALLOWED_ROLES.includes(session.user.role)) {
     return { error: NextResponse.json({ error: 'Akses hanya untuk pemilik kos.' }, { status: 403 }) };
   }
   return { userId: session.user.id };
+}
+
+function buildPropertyDescription(property) {
+  const extraInfo = [
+    property.contactName ? `Pengelola: ${property.contactName}` : '',
+    property.contactPhone ? `Kontak: ${property.contactPhone}` : '',
+    Array.isArray(property.facilities) && property.facilities.length
+      ? `Fasilitas Umum: ${property.facilities.join(', ')}`
+      : '',
+  ].filter(Boolean);
+
+  return [property.description?.trim(), ...extraInfo].filter(Boolean).join('\n\n') || null;
+}
+
+function formatRoomItem(room) {
+  const price = Math.max(0, Math.round(Number(room.price) || 0));
+  const availableRooms = Math.max(0, parseInt(room.availableCount, 10) || 0);
+  const details = [
+    room.capacity ? `Kapasitas: ${room.capacity} orang` : '',
+    Array.isArray(room.facilities) && room.facilities.length
+      ? `Fasilitas: ${room.facilities.join(', ')}`
+      : '',
+  ].filter(Boolean);
+
+  return {
+    name: String(room.roomNumber || 'Tipe Kamar').trim(),
+    description: details.length ? details.join(' | ') : null,
+    price,
+    availableRooms,
+  };
 }
 
 export async function PATCH(request, { params }) {
@@ -44,7 +76,7 @@ export async function PATCH(request, { params }) {
 
   const property = validation.data;
   const existingRoomIds = new Set(currentProperty.rooms.map((room) => room.id));
-  const submittedRoomIds = property.rooms
+  const submittedRoomIds = (property.rooms || [])
     .map((room) => room.id)
     .filter(Boolean);
 
@@ -58,17 +90,6 @@ export async function PATCH(request, { params }) {
   const removedRoomIds = [...existingRoomIds].filter(
     (roomId) => !submittedRoomIds.includes(roomId)
   );
-  if (removedRoomIds.length > 0) {
-    const bookingCount = await db.booking.count({
-      where: { roomId: { in: removedRoomIds } },
-    });
-    if (bookingCount > 0) {
-      return NextResponse.json(
-        { error: 'Tipe kamar yang memiliki riwayat booking tidak dapat dihapus.' },
-        { status: 409 }
-      );
-    }
-  }
 
   const coordinates = await getCoordinates(`${property.address}, ${property.city}`);
   if (
@@ -84,6 +105,15 @@ export async function PATCH(request, { params }) {
     );
   }
 
+  const formattedRooms = (property.rooms || []).map((room) => ({
+    id: room.id,
+    ...formatRoomItem(room),
+  }));
+  const totalAvailableRooms = formattedRooms.reduce((sum, r) => sum + r.availableRooms, 0);
+  const minPrice = formattedRooms.length
+    ? Math.min(...formattedRooms.map((r) => r.price))
+    : 0;
+
   try {
     await db.$transaction(async (transaction) => {
       await transaction.property.update({
@@ -93,10 +123,9 @@ export async function PATCH(request, { params }) {
           type: property.type,
           address: property.address,
           city: property.city,
-          description: property.description,
-          facilities: property.facilities.join(', '),
-          contactName: property.contactName,
-          contactPhone: property.contactPhone,
+          description: buildPropertyDescription(property),
+          price: Number.isFinite(minPrice) ? minPrice : 0,
+          availableRooms: totalAvailableRooms,
           latitude: coordinates.lat,
           longitude: coordinates.lon,
         },
@@ -104,10 +133,9 @@ export async function PATCH(request, { params }) {
 
       await transaction.propertyImage.deleteMany({ where: { propertyId: id } });
       await transaction.propertyImage.createMany({
-        data: property.images.map((image, index) => ({
+        data: (property.images || []).map((image, index) => ({
           propertyId: id,
           url: image.url,
-          cloudinaryPublicId: image.publicId,
           sortOrder: index,
         })),
       });
@@ -118,14 +146,12 @@ export async function PATCH(request, { params }) {
         });
       }
 
-      for (const room of property.rooms) {
+      for (const room of formattedRooms) {
         const roomData = {
-          roomNumber: room.roomNumber,
-          price: new Prisma.Decimal(room.price),
-          capacity: room.capacity,
-          availableCount: room.availableCount,
-          facilities: room.facilities,
-          status: room.availableCount > 0 ? 'AVAILABLE' : 'MAINTENANCE',
+          name: room.name,
+          description: room.description,
+          price: room.price,
+          availableRooms: room.availableRooms,
         };
 
         if (room.id) {
@@ -145,7 +171,7 @@ export async function PATCH(request, { params }) {
     console.error('Gagal memperbarui properti kos:', error);
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
       return NextResponse.json(
-        { error: 'Tipe kamar yang memiliki riwayat booking tidak dapat dihapus.' },
+        { error: 'Tipe kamar tidak dapat dihapus karena terkait data lain.' },
         { status: 409 }
       );
     }
@@ -163,23 +189,20 @@ export async function DELETE(_request, { params }) {
   const { id } = await params;
   const property = await db.property.findFirst({
     where: { id, ownerId: owner.userId },
-    select: { id: true, rooms: { select: { id: true } } },
+    select: { id: true },
   });
   if (!property) {
     return NextResponse.json({ error: 'Data kos tidak ditemukan.' }, { status: 404 });
   }
 
-  const roomIds = property.rooms.map((room) => room.id);
-  if (roomIds.length > 0) {
-    const bookingCount = await db.booking.count({
-      where: { roomId: { in: roomIds } },
-    });
-    if (bookingCount > 0) {
-      return NextResponse.json(
-        { error: 'Kos yang memiliki riwayat booking tidak dapat dihapus.' },
-        { status: 409 }
-      );
-    }
+  const bookingCount = await db.booking.count({
+    where: { propertyId: id },
+  });
+  if (bookingCount > 0) {
+    return NextResponse.json(
+      { error: 'Kos yang memiliki riwayat booking tidak dapat dihapus.' },
+      { status: 409 }
+    );
   }
 
   try {
