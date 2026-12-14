@@ -69,7 +69,7 @@ export async function POST(request) {
       ? user.ownerProfile?.verificationStatus || "PENDING"
       : "APPROVED";
 
-    const redirectTo = isOwner ? "/dashboard/pemilik" : "/dashboard/pencari";
+    const redirectTo = "/";
 
     return NextResponse.json(
       {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useSession } from 'next-auth/react';
 import KostInfoCard from '@/components/KostInfoCard';
 
 const FALLBACK_IMAGE = '/images/kos1.png';
@@ -12,8 +13,14 @@ const TABS = [
   { key: 'CAMPUR', label: 'Campur' },
 ];
 
-export default function DaftarKosTersediaSection({ properties = [], onOpenGallery }) {
+export default function DaftarKosTersediaSection({
+  properties = [],
+  entryDate = '',
+  onOpenGallery,
+}) {
   const [activeTab, setActiveTab] = useState('ALL');
+  const { data: session, status } = useSession();
+  const isOwner = ['PEMILIK', 'ADMIN_KOS'].includes(session?.user?.role);
 
   const filteredProperties = useMemo(() => {
     if (activeTab === 'ALL') return properties;
@@ -61,6 +68,14 @@ export default function DaftarKosTersediaSection({ properties = [], onOpenGaller
               ? item.images.map((img) => img?.url).filter(Boolean)
               : [];
           const photos = rawPhotos.length > 0 ? rawPhotos : [FALLBACK_IMAGE];
+          const dateQuery = entryDate ? `?date=${encodeURIComponent(entryDate)}` : '';
+          const detailPath = `/dashboard/pengguna/${item.id}${dateQuery}`;
+          const ctaHref =
+            status === 'authenticated'
+              ? isOwner
+                ? '/dashboard/pemilik'
+                : detailPath
+              : `/login?callbackUrl=${encodeURIComponent(detailPath)}`;
 
           return (
             <KostInfoCard
@@ -74,10 +89,8 @@ export default function DaftarKosTersediaSection({ properties = [], onOpenGaller
               price={item.price}
               availableRooms={item.availableRooms}
               photos={photos}
-              ctaHref={`/login?callbackUrl=${encodeURIComponent(
-                `/dashboard/pengguna/${item.id}`
-              )}`}
-              ctaLabel="Pesan"
+              ctaHref={ctaHref}
+              ctaLabel={isOwner ? 'Kelola' : 'Pesan'}
               onOpenGallery={onOpenGallery}
             />
           );

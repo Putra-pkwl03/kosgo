@@ -1,4 +1,21 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KosGo
+
+KosGo adalah aplikasi pencarian dan pengelolaan kost berbasis Next.js App Router, Prisma, dan MySQL.
+
+## Struktur sumber
+
+- `src/app/` berisi halaman, layout, dan route handler API yang mengikuti struktur route Next.js.
+- `src/components/` berisi komponen UI yang dikelompokkan berdasarkan domain seperti `auth/`, `landing/`, `pemilik/`, `pencari/`, dan `map/`.
+- `src/lib/` berisi integrasi bersama seperti autentikasi dan Prisma.
+- `src/data/` berisi data statis untuk UI.
+- `prisma/` berisi skema data dan migrasi.
+
+## Alur akun
+
+- Registrasi di `/register` selalu membuat akun Pencari Kost (`PENGGUNA_UMUM`).
+- Setelah login, pengguna tiba di beranda. Menu akun menyediakan `Daftarkan Kost`.
+- Pengguna yang belum mendaftarkan kost mengisi `/daftar-kost`; server menyimpan profil pemilik dan kost pertama dalam satu transaksi, lalu memperbarui role akun menjadi `ADMIN_KOS`.
+- Kost baru menunggu verifikasi dan pemilik diarahkan ke dashboard pengelolaan.
 
 ## Getting Started
 
@@ -16,7 +33,7 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The home page is implemented in `src/app/page.jsx`.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 

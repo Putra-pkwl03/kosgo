@@ -8,7 +8,11 @@ import DaftarKosTersediaSection from '@/components/DaftarKosTersediaSection';
 
 const FALLBACK_IMAGE = '/images/kos1.png';
 
-export default function UnitSelectionSection({ properties = [] }) {
+export default function UnitSelectionSection({
+  properties = [],
+  entryDate = '',
+  isFilteredSearch = false,
+}) {
   const [galleryModal, setGalleryModal] = useState(null);
 
   const handleImageError = (e) => {
@@ -22,6 +26,21 @@ export default function UnitSelectionSection({ properties = [] }) {
       id="pilihan-unit"
       className="py-14 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12"
     >
+      {isFilteredSearch && properties.length === 0 ? (
+        <div className="rounded-3xl border border-emerald-100 bg-emerald-50/60 px-5 py-12 text-center sm:px-8">
+          <h2 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Kost belum ditemukan</h2>
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-600">
+            Belum ada kost yang sesuai dengan filter ini. Coba ubah lokasi, tipe, atau rentang harganya.
+          </p>
+          <Link
+            href="/"
+            className="mt-5 inline-flex items-center justify-center rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700"
+          >
+            Hapus semua filter
+          </Link>
+        </div>
+      ) : (
+        <>
       {/* Bagian Atas: 4 Card Rekomendasi */}
       <RekomendasiKategoriSection
         properties={properties}
@@ -31,8 +50,11 @@ export default function UnitSelectionSection({ properties = [] }) {
       {/* Bagian Bawah: Daftar Kos Tersedia */}
       <DaftarKosTersediaSection
         properties={properties}
+        entryDate={entryDate}
         onOpenGallery={setGalleryModal}
       />
+        </>
+      )}
 
       {/* Modal Galeri Foto */}
       {galleryModal && (

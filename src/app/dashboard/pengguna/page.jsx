@@ -2,9 +2,9 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import PenggunaNavbar from '@/components/pencari/PenggunaNavbar';
-import HeroSection from '@/components/HeroSection';
+import HeroSection from '@/components/landing/HeroSection';
 import DaftarKostSection from '@/components/DaftarKostSection';
-import PopularLinks from '@/components/PopularLinks';
+import PopularLinks from '@/components/landing/PopularLinks';
 
 export const dynamic = 'force-dynamic';
 

@@ -2,40 +2,36 @@
 
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { signIn, getSession } from 'next-auth/react';
+import { signIn } from 'next-auth/react';
 import {
   Eye,
   EyeOff,
   Lock,
   User,
   LogIn,
-  UserPlus,
   AlertCircle,
   X,
   ArrowLeft,
+  Building2,
 } from 'lucide-react';
 import SuccessNotificationCard from '@/components/SuccessNotificationCard';
 import PemilikAuthLayout from '@/components/pemilik/PemilikAuthLayout';
 import GoogleButton from '@/components/auth/GoogleButton';
-import DaftarPemilikPage from '@/app/(auth)/daftarPemilik/page';
 
-const OWNER_ROLES = ['PEMILIK', 'ADMIN_KOS'];
 const ALERT_DURATION_MS = 4000;
 
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const modeParam = searchParams.get('mode') || searchParams.get('daftar');
   const registeredParam = searchParams.get('registered');
   const callbackUrlParam = searchParams.get('callbackUrl');
   const safeCallback =
-    callbackUrlParam && callbackUrlParam.startsWith('/') ? callbackUrlParam : null;
-
-  const [showOwnerRegister, setShowOwnerRegister] = useState(
-    modeParam === 'owner' || modeParam === 'admin'
-  );
+    callbackUrlParam && callbackUrlParam.startsWith('/') && !callbackUrlParam.startsWith('//')
+      ? callbackUrlParam
+      : null;
 
   const [formData, setFormData] = useState({
     identifier: '',
@@ -77,14 +73,6 @@ function LoginContent() {
 
     return () => clearTimeout(timer);
   }, [errorAlert]);
-
-  if (showOwnerRegister) {
-    return (
-      <div className="relative">
-        <DaftarPemilikPage />
-      </div>
-    );
-  }
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -134,20 +122,12 @@ function LoginContent() {
         return;
       }
 
-      let session = await getSession();
-      if (!session?.user?.role) {
-        session = await getSession();
-      }
-
-      const role = session?.user?.role;
-      const targetPath = OWNER_ROLES.includes(role)
-        ? '/dashboard/pemilik'
-        : safeCallback || '/dashboard/pengguna';
+      const targetPath = safeCallback || '/';
 
       setIsRedirecting(true);
       showSuccess(
         'Login berhasil',
-        'Akun terverifikasi. Mengarahkan Anda ke dashboard...'
+        'Akun terverifikasi. Mengarahkan Anda ke beranda...'
       );
 
       setTimeout(() => {
@@ -180,7 +160,7 @@ function LoginContent() {
         <div className="mb-4">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-emerald-600 transition-colors group"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition-colors group hover:text-emerald-600"
           >
             <span className="w-8 h-8 rounded-xl border border-slate-200 bg-white flex items-center justify-center group-hover:border-emerald-200 group-hover:bg-emerald-50 transition-colors">
               <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
@@ -189,19 +169,22 @@ function LoginContent() {
         </div>
 
         <div className="flex justify-center mb-6 select-none pointer-events-none">
-          <img
+          <Image
             src="/images/logo.png"
             alt="KosGo Logo"
+            width={160}
+            height={80}
             className="h-16 sm:h-20 md:h-24 w-auto object-contain mx-auto"
+            priority
           />
         </div>
 
         <div className="text-center mb-6 space-y-1">
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900">
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 md:text-3xl">
             Masuk ke Akun Anda
           </h1>
-          <p className="text-slate-400 text-xs md:text-sm">
-            Akses dasbor pencari atau pengelola kost Anda di sini
+          <p className="text-sm leading-6 text-slate-500">
+            Masuk untuk melanjutkan pencarian atau mengelola kost Anda.
           </p>
         </div>
 
@@ -253,7 +236,7 @@ function LoginContent() {
               value={formData.identifier}
               onChange={handleChange}
               disabled={isRedirecting || isLoading}
-              className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all placeholder:text-slate-400 disabled:bg-slate-50"
+              className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-12 pr-4 text-sm text-slate-800 shadow-sm shadow-slate-900/[0.03] outline-none transition placeholder:text-slate-400 hover:border-emerald-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 disabled:bg-slate-50"
             />
           </div>
 
@@ -267,7 +250,7 @@ function LoginContent() {
               value={formData.password}
               onChange={handleChange}
               disabled={isRedirecting || isLoading}
-              className="w-full pl-12 pr-12 py-3.5 rounded-2xl border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all placeholder:text-slate-400 disabled:bg-slate-50"
+              className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-12 pr-12 text-sm text-slate-800 shadow-sm shadow-slate-900/[0.03] outline-none transition placeholder:text-slate-400 hover:border-emerald-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 disabled:bg-slate-50"
             />
             <button
               type="button"
@@ -291,7 +274,7 @@ function LoginContent() {
           <button
             type="submit"
             disabled={isLoading || isRedirecting}
-            className="w-full bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-300 text-white py-3.5 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98] cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:-translate-y-0.5 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <LogIn className="w-4 h-4" />
             <span>
@@ -311,7 +294,7 @@ function LoginContent() {
           <span className="relative bg-white px-4 text-xs text-slate-400">atau</span>
         </div>
 
-        <GoogleButton label="Masuk dengan Google" />
+        <GoogleButton label="Masuk dengan Google" callbackUrl={safeCallback || '/'} />
 
         <div className="text-center text-xs text-slate-500 mt-6 space-y-2">
           <p>
@@ -321,15 +304,14 @@ function LoginContent() {
             </Link>
           </p>
           <p>
-            Ingin daftarkan kos Anda?{' '}
-            <button
-              type="button"
-              onClick={() => setShowOwnerRegister(true)}
-              className="inline-flex items-center gap-1 font-bold text-emerald-600 hover:underline cursor-pointer"
+            Ingin daftarkan kost?{' '}
+            <Link
+              href="/login?callbackUrl=%2Fdaftar-kost"
+              className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:text-emerald-800"
             >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Daftar sebagai Admin Kos</span>
-            </button>
+              <Building2 className="h-3.5 w-3.5" />
+              <span>Daftarkan kost</span>
+            </Link>
           </p>
         </div>
       </div>
@@ -341,6 +323,7 @@ function LoginContent() {
       bannerTitle="Selamat Datang Kembali!"
       bannerDescription="Masuk ke akun KosGo untuk melanjutkan pencarian atau pengelolaan properti kost Anda."
       bannerImage="/images/foto1.png"
+      bannerVariant="login"
       reverseLayout={true}
       hideLogo={true}
     >

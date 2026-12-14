@@ -17,9 +17,6 @@ export default function LandingFooter() {
           <Link href="/register" className="hover:text-[#00a79d]">
             Daftar Pencari Kos
           </Link>
-          <Link href="/login?mode=owner" className="hover:text-[#00a79d]">
-            Daftar Admin Kos
-          </Link>
         </div>
       </div>
     </footer>

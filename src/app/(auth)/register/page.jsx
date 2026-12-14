@@ -2,106 +2,46 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Lock, Mail, Phone, User, UserPlus } from 'lucide-react';
+import { Lock, Mail, Phone, User, UserPlus } from 'lucide-react';
 import PemilikAuthLayout from '@/components/pemilik/PemilikAuthLayout';
 import GoogleButton from '@/components/auth/GoogleButton';
 
+const INPUT_CLASS =
+  'w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-11 pr-4 text-sm text-slate-800 shadow-sm shadow-slate-900/[0.03] outline-none transition placeholder:text-slate-400 hover:border-emerald-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10';
+
 export default function RegisterPage() {
   const router = useRouter();
-
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    whatsapp: '',
-    password: '',
-    confirmPassword: '',
-    agreeTerms: false,
-  });
-
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [formData, setFormData] = useState({ name: '', email: '', phone: '', password: '' });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((current) => ({ ...current, [name]: value }));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     setError('');
-
-    // Validasi Input Frontend
-    if (!formData.name.trim()) {
-      setError('Nama lengkap wajib diisi!');
-      return;
-    }
-
-    if (!formData.email.trim()) {
-      setError('Email wajib diisi!');
-      return;
-    }
-
-    if (!formData.whatsapp.trim()) {
-      setError('Nomor WhatsApp aktif wajib diisi!');
-      return;
-    }
-
-    if (formData.password.length < 6) {
-      setError('Kata sandi minimal harus 6 karakter!');
-      return;
-    }
-
-    if (formData.password !== formData.confirmPassword) {
-      setError('Kata sandi dan konfirmasi kata sandi tidak cocok!');
-      return;
-    }
-
-    if (!formData.agreeTerms) {
-      setError('Anda harus menyetujui Syarat & Ketentuan untuk melanjutkan.');
-      return;
-    }
-
     setIsLoading(true);
 
     try {
-      const res = await fetch('/api/register', {
+      const response = await fetch('/api/register', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          name: formData.name.trim(),
-          email: formData.email.trim(),
-          whatsapp: formData.whatsapp.trim(),
-          password: formData.password,
-          role: 'PENCARI',
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
       });
+      const result = await response.json();
 
-      const textData = await res.text();
-      let data;
-
-      try {
-        data = textData ? JSON.parse(textData) : {};
-      } catch (parseError) {
-        console.error('Respons Server Bukan JSON (Status:', res.status, '):', textData);
-        throw new Error(`Server Error (${res.status}): API mengembalikan respons non-JSON.`);
+      if (!response.ok) {
+        throw new Error(result.error || 'Pendaftaran akun gagal.');
       }
 
-      if (!res.ok) {
-        throw new Error(data.error || data.message || 'Terjadi kesalahan saat pendaftaran.');
-      }
-
-      // Redirect ke halaman login jika sukses
       router.push('/login?registered=success');
-    } catch (err) {
-      setError(err.message);
+    } catch (submitError) {
+      setError(submitError.message || 'Pendaftaran akun gagal. Silakan coba lagi.');
     } finally {
       setIsLoading(false);
     }
@@ -109,178 +49,113 @@ export default function RegisterPage() {
 
   return (
     <PemilikAuthLayout
-      bannerTitle="Temukan Kos Impianmu!"
-      bannerDescription="Cari, bandingkan, dan sewa kos aman serta nyaman dengan mudah bersama KosGo."
+      bannerTitle="Cari tempat nyaman, mulai dari sini."
+      bannerDescription="Buat satu akun KosGo untuk mencari, membandingkan, dan memesan kost dengan praktis."
       bannerImage="/images/foto1.png"
-      reverseLayout={true}
-      hideLogo={true}
+      reverseLayout
+      hideLogo
     >
-      <div className="w-full max-w-md mx-auto">
-        {/* Logo di Bagian Tengah Atas Form (Besar & Tidak Bisa Diklik) */}
-        <div className="flex justify-center mb-6 select-none pointer-events-none">
-          <img
-            src="/images/logo.png"
-            alt="KosGo Logo"
-            className="h-16 sm:h-20 md:h-24 w-auto object-contain mx-auto"
-          />
-        </div>
-
-        <div className="text-center mb-8 space-y-1">
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900">
-            Buat Akun Pengguna
+      <div className="mx-auto w-full max-w-md">
+        <div className="mb-7 text-center">
+          <div className="mb-5 flex justify-center">
+            <Image src="/images/logo.png" alt="KosGo" width={140} height={56} className="h-14 w-auto object-contain" priority />
+          </div>
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">Mulai gratis</p>
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+            Buat akun <span className="text-emerald-600">KosGo</span>
           </h1>
-          <p className="text-slate-400 text-xs md:text-sm">
-            Daftar sekarang untuk mulai mencari dan memesan kos pilihan Anda
-          </p>
+          <p className="mt-2 text-sm leading-6 text-slate-500">Daftar sebagai pencari kost. Anda bisa mendaftarkan kost kapan saja setelah masuk.</p>
         </div>
 
         {error && (
-          <div className="mb-6 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs text-center font-medium animate-in fade-in">
+          <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
-          </div>
+          </p>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Input Nama Lengkap */}
-          <div className="relative">
-            <User className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <label className="relative block">
+            <span className="sr-only">Nama lengkap</span>
+            <User className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
-              type="text"
               name="name"
+              autoComplete="name"
               required
-              placeholder="Nama Lengkap"
+              maxLength={120}
+              placeholder="Nama lengkap"
               value={formData.name}
               onChange={handleChange}
-              className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all placeholder:text-slate-400"
+              className={INPUT_CLASS}
             />
-          </div>
+          </label>
 
-          {/* Input Email */}
-          <div className="relative">
-            <Mail className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+          <label className="relative block">
+            <span className="sr-only">Email</span>
+            <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="email"
               name="email"
+              autoComplete="email"
               required
-              placeholder="Email Pengguna"
+              maxLength={254}
+              placeholder="Alamat email"
               value={formData.email}
               onChange={handleChange}
-              className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all placeholder:text-slate-400"
+              className={INPUT_CLASS}
             />
-          </div>
+          </label>
 
-          {/* Input Nomor WhatsApp */}
-          <div className="relative">
-            <Phone className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+          <label className="relative block">
+            <span className="sr-only">Nomor WhatsApp (opsional)</span>
+            <Phone className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="tel"
-              name="whatsapp"
-              required
-              placeholder="Nomor WhatsApp Aktif (contoh: 081234567890)"
-              value={formData.whatsapp}
+              name="phone"
+              autoComplete="tel"
+              maxLength={30}
+              placeholder="Nomor HP / WhatsApp (opsional)"
+              value={formData.phone}
               onChange={handleChange}
-              className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all placeholder:text-slate-400"
+              className={INPUT_CLASS}
             />
-          </div>
+          </label>
 
-          {/* Input Kata Sandi */}
-          <div className="relative">
-            <Lock className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+          <label className="relative block">
+            <span className="sr-only">Kata sandi</span>
+            <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
-              type={showPassword ? 'text' : 'password'}
+              type="password"
               name="password"
+              autoComplete="new-password"
               required
-              placeholder="Kata Sandi"
+              minLength={6}
+              placeholder="Kata sandi (minimal 6 karakter)"
               value={formData.password}
               onChange={handleChange}
-              className="w-full pl-12 pr-12 py-3.5 rounded-2xl border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all placeholder:text-slate-400"
+              className={INPUT_CLASS}
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-            </button>
-          </div>
+          </label>
 
-          {/* Input Konfirmasi Kata Sandi */}
-          <div className="relative">
-            <Lock className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-            <input
-              type={showConfirmPassword ? 'text' : 'password'}
-              name="confirmPassword"
-              required
-              placeholder="Konfirmasi Kata Sandi"
-              value={formData.confirmPassword}
-              onChange={handleChange}
-              className="w-full pl-12 pr-12 py-3.5 rounded-2xl border border-slate-200 text-slate-800 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all placeholder:text-slate-400"
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-            </button>
-          </div>
-
-          {/* Checkbox Syarat & Ketentuan */}
-          <div className="pt-1 pb-2">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                name="agreeTerms"
-                checked={formData.agreeTerms}
-                onChange={handleChange}
-                className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
-              />
-              <span className="text-xs text-slate-600">
-                Saya menyetujui{' '}
-                <Link href="/syarat-ketentuan" className="font-bold text-emerald-600 hover:underline">
-                  Syarat & Ketentuan
-                </Link>
-              </span>
-            </label>
-          </div>
-
-          {/* Tombol Buat Akun */}
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-300 text-white py-3.5 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98] cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:-translate-y-0.5 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <UserPlus className="w-4 h-4" />
-            <span>{isLoading ? 'Mendaftarkan Akun...' : 'Buat Akun Sekarang'}</span>
+            <UserPlus className="h-4 w-4" />
+            {isLoading ? 'Membuat akun...' : 'Buat akun'}
           </button>
         </form>
 
-        {/* Pembatas Atau */}
-        <div className="relative my-6 text-center">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-slate-200" />
-          </div>
-          <span className="relative bg-white px-4 text-xs text-slate-400">atau</span>
+        <div className="relative my-5 text-center">
+          <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-200" /></div>
+          <span className="relative bg-white px-3 text-xs text-slate-400">atau</span>
         </div>
-
-        {/* Tombol Daftar Google Component */}
         <GoogleButton label="Daftar dengan Google" />
 
-        {/* Footer Navigasi */}
-        <div className="text-center text-xs text-slate-500 mt-6 space-y-2">
-          <p>
-            Sudah punya akun?{' '}
-            <Link href="/login" className="font-bold text-emerald-600 hover:underline">
-              Masuk di sini
-            </Link>
-          </p>
-          <p>
-            Pemilik kos?{' '}
-            <Link href="/login?mode=owner" className="font-bold text-emerald-600 hover:underline">
-              Daftar sebagai Admin Kos
-            </Link>
-          </p>
-        </div>
+        <p className="mt-6 text-center text-sm text-slate-500">
+          Sudah punya akun?{' '}
+          <Link href="/login" className="font-bold text-emerald-700 hover:text-emerald-800">Masuk</Link>
+        </p>
       </div>
     </PemilikAuthLayout>
   );

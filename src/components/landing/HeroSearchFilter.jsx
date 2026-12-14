@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Search,
   MapPin,
@@ -35,13 +35,21 @@ const PROPERTY_OPTIONS = [
 
 export default function HeroSearchFilter() {
   const router = useRouter();
-  const [location, setLocation] = useState('');
-  const [entryDate, setEntryDate] = useState(''); // Format YYYY-MM-DD
-  const [propertyType, setPropertyType] = useState('');
+  const searchParams = useSearchParams();
+  const [location, setLocation] = useState(searchParams.get('q') || '');
+  const [entryDate, setEntryDate] = useState(searchParams.get('date') || '');
+  const [propertyType, setPropertyType] = useState(searchParams.get('type') || '');
+  const [minPrice, setMinPrice] = useState(searchParams.get('minPrice') || '');
+  const [maxPrice, setMaxPrice] = useState(searchParams.get('maxPrice') || '');
+  const [availableOnly, setAvailableOnly] = useState(
+    searchParams.get('availableOnly') === 'true'
+  );
+  const [filterError, setFilterError] = useState('');
 
   // State untuk kontrol buka/tutup popup kalender & dropdown tipe
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isTypeOpen, setIsTypeOpen] = useState(false);
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
 
   // State navigasi bulan & tahun di kalender kustom
   const today = new Date();
@@ -49,6 +57,12 @@ export default function HeroSearchFilter() {
 
   const calendarRef = useRef(null);
   const typeRef = useRef(null);
+  const advancedRef = useRef(null);
+  const todayDate = new Date();
+  const todayIso = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(todayDate.getDate()).padStart(2, '0')}`;
 
   // Menutup popup saat klik di luar area
   useEffect(() => {
@@ -59,22 +73,42 @@ export default function HeroSearchFilter() {
       if (typeRef.current && !typeRef.current.contains(event.target)) {
         setIsTypeOpen(false);
       }
+      if (advancedRef.current && !advancedRef.current.contains(event.target)) {
+        setIsAdvancedOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-const handleSearch = (e) => {
+  const handleSearch = (e) => {
     e.preventDefault();
+    setFilterError('');
+
+    const minValue = minPrice.trim() ? Number(minPrice) : null;
+    const maxValue = maxPrice.trim() ? Number(maxPrice) : null;
+    if (
+      (minValue !== null && (!Number.isFinite(minValue) || minValue < 0)) ||
+      (maxValue !== null && (!Number.isFinite(maxValue) || maxValue < 0)) ||
+      (minValue !== null && maxValue !== null && minValue > maxValue)
+    ) {
+      setFilterError('Periksa kembali rentang harga yang Anda masukkan.');
+      setIsAdvancedOpen(true);
+      return;
+    }
 
     const params = new URLSearchParams();
     if (location.trim()) params.set('q', location.trim());
     if (entryDate) params.set('date', entryDate);
     if (propertyType) params.set('type', propertyType);
+    if (minValue !== null) params.set('minPrice', String(minValue));
+    if (maxValue !== null) params.set('maxPrice', String(maxValue));
+    if (availableOnly) params.set('availableOnly', 'true');
 
     // Tetap di landing page dengan membawa parameter filter
     const queryString = params.toString();
     router.push(queryString ? `/?${queryString}` : '/', { scroll: false });
+    setIsAdvancedOpen(false);
 
     // Scroll halus ke section daftar hasil pencarian
     const resultSection = document.getElementById('hasil-pencarian-kos');
@@ -99,7 +133,9 @@ const handleSearch = (e) => {
   const handleSelectDay = (day) => {
     const formattedMonth = String(month + 1).padStart(2, '0');
     const formattedDay = String(day).padStart(2, '0');
-    setEntryDate(`${year}-${formattedMonth}-${formattedDay}`);
+    const selectedDate = `${year}-${formattedMonth}-${formattedDay}`;
+    if (selectedDate < todayIso) return;
+    setEntryDate(selectedDate);
     setIsCalendarOpen(false);
   };
 
@@ -113,6 +149,8 @@ const handleSearch = (e) => {
 
   const selectedTypeLabel =
     PROPERTY_OPTIONS.find((opt) => opt.value === propertyType)?.label || 'Semua tipe';
+  const activeAdvancedFilters =
+    Number(Boolean(minPrice)) + Number(Boolean(maxPrice)) + Number(availableOnly);
 
   return (
     <div className="bg-white/95 backdrop-blur-sm rounded-3xl lg:rounded-full p-2.5 sm:p-3 lg:p-2 shadow-2xl text-slate-700 max-w-5xl mx-auto border border-white/20 relative z-20">
@@ -145,6 +183,7 @@ const handleSearch = (e) => {
               onClick={() => {
                 setIsCalendarOpen(!isCalendarOpen);
                 setIsTypeOpen(false);
+                setIsAdvancedOpen(false);
               }}
               className="flex items-center gap-3 w-full text-left focus:outline-none cursor-pointer"
             >
@@ -210,16 +249,20 @@ const handleSearch = (e) => {
                       day
                     ).padStart(2, '0')}`;
                     const isSelected = entryDate === currentStr;
+                    const isPastDate = currentStr < todayIso;
 
                     return (
                       <button
                         key={day}
                         type="button"
+                        disabled={isPastDate}
                         onClick={() => handleSelectDay(day)}
-                        className={`h-8 w-8 mx-auto rounded-full text-xs font-medium flex items-center justify-center transition-all cursor-pointer ${
+                        className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium transition-all ${
                           isSelected
-                            ? 'bg-[#00a79d] text-white font-bold shadow-sm'
-                            : 'text-slate-700 hover:bg-teal-50 hover:text-[#00a79d]'
+                            ? 'bg-emerald-600 font-bold text-white shadow-sm'
+                            : isPastDate
+                              ? 'cursor-not-allowed text-slate-300'
+                              : 'cursor-pointer text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'
                         }`}
                       >
                         {day}
@@ -243,16 +286,11 @@ const handleSearch = (e) => {
                   <button
                     type="button"
                     onClick={() => {
-                      const now = new Date();
-                      setViewDate(new Date(now.getFullYear(), now.getMonth(), 1));
-                      const str = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-                        2,
-                        '0'
-                      )}-${String(now.getDate()).padStart(2, '0')}`;
-                      setEntryDate(str);
+                      setViewDate(new Date(todayDate.getFullYear(), todayDate.getMonth(), 1));
+                      setEntryDate(todayIso);
                       setIsCalendarOpen(false);
                     }}
-                    className="text-[#00a79d] hover:text-[#008f86] font-semibold cursor-pointer"
+                    className="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800"
                   >
                     Hari Ini
                   </button>
@@ -271,11 +309,12 @@ const handleSearch = (e) => {
               onClick={() => {
                 setIsTypeOpen(!isTypeOpen);
                 setIsCalendarOpen(false);
+                setIsAdvancedOpen(false);
               }}
               className="flex items-center justify-between w-full text-left focus:outline-none cursor-pointer"
             >
               <div className="flex items-center gap-3">
-                <Home className="w-5 h-5 text-[#00a79d] shrink-0" />
+                <Home className="h-5 w-5 shrink-0 text-emerald-700" />
                 <span
                   className={`text-sm ${
                     propertyType ? 'text-slate-800 font-medium' : 'text-slate-700 font-normal'
@@ -306,12 +345,12 @@ const handleSearch = (e) => {
                       }}
                       className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-teal-50 text-[#00a79d] font-semibold'
+                          ? 'bg-emerald-50 font-semibold text-emerald-700'
                           : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
                       <span>{option.label}</span>
-                      {isActive && <Check className="w-4 h-4 text-[#00a79d]" />}
+                      {isActive && <Check className="h-4 w-4 text-emerald-700" />}
                     </button>
                   );
                 })}
@@ -324,18 +363,110 @@ const handleSearch = (e) => {
         {/* 4. Tombol Filter & Submit */}
         <div className="flex items-center gap-2 pt-2 lg:pt-0 pl-2 lg:pl-3 pr-1 lg:py-1 w-full lg:w-auto justify-between lg:justify-end border-t lg:border-t-0 border-slate-100">
           {/* Tombol Opsi Filter */}
-          <button
-            type="button"
-            className="p-3 lg:p-2 text-slate-600 hover:text-slate-900 transition-colors rounded-full hover:bg-slate-100 bg-slate-50 lg:bg-transparent cursor-pointer"
-            title="Filter Lanjutan"
-          >
-            <SlidersHorizontal className="w-5 h-5" />
-          </button>
+          <div className="relative" ref={advancedRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAdvancedOpen((open) => !open);
+                setIsCalendarOpen(false);
+                setIsTypeOpen(false);
+              }}
+              aria-label="Filter lanjutan"
+              aria-expanded={isAdvancedOpen}
+              className={`relative cursor-pointer rounded-full p-3 transition-colors lg:p-2 ${
+                activeAdvancedFilters > 0
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-slate-50 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 lg:bg-transparent'
+              }`}
+              title="Filter lanjutan"
+            >
+              <SlidersHorizontal className="h-5 w-5" />
+              {activeAdvancedFilters > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[9px] font-bold text-white">
+                  {activeAdvancedFilters}
+                </span>
+              )}
+            </button>
+
+            {isAdvancedOpen && (
+              <div className="absolute bottom-full left-0 z-[60] mb-3 w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 text-left text-slate-800 shadow-2xl lg:bottom-auto lg:left-auto lg:right-0 lg:top-full lg:mb-0 lg:mt-3">
+                <div className="mb-4">
+                  <h3 className="text-sm font-bold text-slate-900">Filter lanjutan</h3>
+                  <p className="mt-1 text-xs text-slate-500">Sesuaikan hasil kost dengan kebutuhanmu.</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-slate-600">Harga minimum</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50000"
+                      value={minPrice}
+                      onChange={(event) => setMinPrice(event.target.value)}
+                      placeholder="Rp 0"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/10"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-slate-600">Harga maksimum</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50000"
+                      value={maxPrice}
+                      onChange={(event) => setMaxPrice(event.target.value)}
+                      placeholder="Tanpa batas"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/10"
+                    />
+                  </label>
+                </div>
+
+                <label className="mt-4 flex cursor-pointer items-center gap-2.5 rounded-xl bg-emerald-50/70 px-3 py-3 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={availableOnly}
+                    onChange={(event) => setAvailableOnly(event.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  Hanya tampilkan kost dengan kamar tersedia
+                </label>
+
+                {filterError && (
+                  <p role="alert" className="mt-3 text-xs font-medium text-red-600">
+                    {filterError}
+                  </p>
+                )}
+
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMinPrice('');
+                      setMaxPrice('');
+                      setAvailableOnly(false);
+                      setFilterError('');
+                    }}
+                    className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    Reset filter
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSearch}
+                    className="cursor-pointer rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+                  >
+                    Terapkan filter
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Tombol Cari Hunian */}
           <button
             type="submit"
-            className="flex-1 lg:flex-none px-6 py-3 bg-[#00a79d] hover:bg-[#008f86] text-white font-medium rounded-full flex items-center justify-center gap-2 transition-all shrink-0 cursor-pointer shadow-md"
+            className="flex shrink-0 flex-1 items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-3 font-medium text-white shadow-md transition-all hover:bg-emerald-700 lg:flex-none"
           >
             <Search className="w-4 h-4 stroke-[2.5]" />
             <span className="text-sm font-semibold">Cari Hunian</span>
